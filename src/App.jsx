@@ -1,6 +1,12 @@
 import React, { useState } from "react";
 import * as XLSX from "xlsx";
 import PptxGenJS from "pptxgenjs";
+import {
+  Document, Packer, Paragraph, TextRun,
+  AlignmentType, HeadingLevel, PageBreak,
+  BorderStyle, Table, TableRow, TableCell,
+  WidthType, ShadingType
+} from "docx";
 import "./styles.css";
 import { toCamelCase } from "./utils/camelCase";
 
@@ -138,6 +144,150 @@ export default function App() {
     pptx.writeFile({ fileName: "class-list.pptx" });
   };
 
+  const downloadClassList = async () => {
+    const tableWidth = 9026;
+    const snWidth = 780;
+    const remaining = tableWidth - snWidth;
+    const nameWidth = Math.round(remaining * 0.75);
+    const sigWidth = remaining - nameWidth;
+
+    const border = { style: BorderStyle.SINGLE, size: 1, color: "000000" };
+    const borders = { top: border, bottom: border, left: border, right: border };
+    const headerBorders = { top: border, bottom: border, left: border, right: border };
+
+    const children = [];
+
+    const classNames = Object.keys(classes);
+
+    classNames.forEach((className, index) => {
+      const students = classes[className];
+      const sorted = [...students].sort((a, b) => a.localeCompare(b));
+
+      if (index > 0) {
+        children.push(new Paragraph({ children: [new PageBreak()] }));
+      }
+
+      children.push(new Paragraph({
+        heading: HeadingLevel.HEADING_1,
+        alignment: AlignmentType.CENTER,
+        spacing: { after: 80 },
+        children: [
+          new TextRun({ text: `Class: ${className}`, bold: true, size: 36, font: "Arial", color: "1A3A5C" })
+        ]
+      }));
+
+      children.push(new Paragraph({
+        alignment: AlignmentType.CENTER,
+        spacing: { after: 240 },
+        children: [
+          new TextRun({ text: `Total Students: ${sorted.length}`, size: 22, font: "Arial", italics: true, color: "555555" })
+        ]
+      }));
+
+      const headerRow = new TableRow({
+        tableHeader: true,
+        children: [
+          new TableCell({
+            borders: headerBorders,
+            width: { size: snWidth, type: WidthType.DXA },
+            shading: { fill: "D5E8F0", type: ShadingType.CLEAR },
+            margins: { top: 60, bottom: 60, left: 60, right: 60 },
+            children: [new Paragraph({
+              alignment: AlignmentType.CENTER,
+              children: [new TextRun({ text: "S/N", bold: true, size: 22, font: "Arial" })]
+            })]
+          }),
+          new TableCell({
+            borders: headerBorders,
+            width: { size: nameWidth, type: WidthType.DXA },
+            shading: { fill: "D5E8F0", type: ShadingType.CLEAR },
+            margins: { top: 60, bottom: 60, left: 120, right: 120 },
+            children: [new Paragraph({
+              alignment: AlignmentType.CENTER,
+              children: [new TextRun({ text: "Name", bold: true, size: 28, font: "Arial" })]
+            })]
+          }),
+          new TableCell({
+            borders: headerBorders,
+            width: { size: sigWidth, type: WidthType.DXA },
+            shading: { fill: "D5E8F0", type: ShadingType.CLEAR },
+            margins: { top: 60, bottom: 60, left: 120, right: 120 },
+            children: [new Paragraph({
+              alignment: AlignmentType.CENTER,
+              children: [new TextRun({ text: "Signature", bold: true, size: 28, font: "Arial" })]
+            })]
+          })
+        ]
+      });
+
+      const dataRows = sorted.map((name, i) =>
+        new TableRow({
+          children: [
+            new TableCell({
+              borders,
+              width: { size: snWidth, type: WidthType.DXA },
+              margins: { top: 40, bottom: 40, left: 60, right: 60 },
+              children: [new Paragraph({
+                alignment: AlignmentType.CENTER,
+                children: [new TextRun({ text: `${i + 1}`, size: 28, font: "Arial" })]
+              })]
+            }),
+            new TableCell({
+              borders,
+              width: { size: nameWidth, type: WidthType.DXA },
+              margins: { top: 40, bottom: 40, left: 120, right: 120 },
+              children: [new Paragraph({
+                children: [new TextRun({ text: name, size: 28, font: "Arial" })]
+              })]
+            }),
+            new TableCell({
+              borders,
+              width: { size: sigWidth, type: WidthType.DXA },
+              margins: { top: 40, bottom: 40, left: 120, right: 120 },
+              children: [new Paragraph({ children: [] })]
+            })
+          ]
+        })
+      );
+
+      children.push(new Table({
+        width: { size: tableWidth, type: WidthType.DXA },
+        columnWidths: [snWidth, nameWidth, sigWidth],
+        rows: [headerRow, ...dataRows]
+      }));
+    });
+
+    const doc = new Document({
+      styles: {
+        default: { document: { run: { font: "Arial", size: 28 } } },
+        paragraphStyles: [
+          {
+            id: "Heading1", name: "Heading 1", basedOn: "Normal", next: "Normal", quickFormat: true,
+            run: { size: 36, bold: true, font: "Arial", color: "1A3A5C" },
+            paragraph: { spacing: { before: 240, after: 80 }, outlineLevel: 0, alignment: AlignmentType.CENTER }
+          }
+        ]
+      },
+      sections: [{
+        properties: {
+          page: {
+            size: { width: 11906, height: 16838 },
+            margin: { top: 720, right: 720, bottom: 720, left: 720 }
+          }
+        },
+        children
+      }]
+    });
+
+    const blob = await Packer.toBlob(doc);
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "class-list.docx";
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   const downloadTemplate = () => {
     const wb = XLSX.utils.book_new();
     const data = [
@@ -232,6 +382,14 @@ export default function App() {
 
           <button className="generate-btn" onClick={generatePPT}>
             Generate PowerPoint
+          </button>
+
+          <button
+            className="generate-btn"
+            style={{ marginLeft: "12px", backgroundColor: "#28a745" }}
+            onClick={downloadClassList}
+          >
+            Download Class List (.docx)
           </button>
         </>
       )}
